@@ -1,6 +1,6 @@
 # Model Ledger
 
-Two release jobs can both read staging revision zero. Only one should publish revision one. Model Ledger makes that decision with a compare-and-swap transaction and records the winning release in a hash-chained audit log.
+Two release jobs can both read staging revision zero, but only one should publish revision one. Model Ledger makes that decision with a compare-and-swap transaction and records the winning release in a hash-chained audit log.
 
 ```python
 from model_ledger import LedgerError, Registry
@@ -17,7 +17,7 @@ with Registry("artifacts/registry") as ledger:
         print(error.code)  # stale_revision
 ```
 
-Use a fresh registry directory for this example. Both expected-zero arguments require a new name or environment. For an existing registry, read its current head/revision before requesting a change. Dataset and configuration manifests can be supplied as parents of a model manifest, preserving the release's lineage.
+Use a fresh registry directory for this example, because both expected-zero arguments only succeed on a new name or environment. For an existing registry, read its current head or revision before you request a change. You can pass dataset and configuration manifests as parents of a model manifest, so the release keeps its lineage.
 
 ## What a release protects
 
@@ -38,13 +38,13 @@ flowchart LR
     Q --> C[Crash reconciliation]
 ```
 
-The ingest lease closes the gap between uploading bytes and attaching them to a manifest. Collection uses the same writer lock as promotion and lease renewal, so a successful active release cannot become a dangling reference through that race. Files are quarantined before collection commits, allowing recovery to distinguish an interrupted transaction from completed deletion.
+The ingest lease closes the gap between uploading bytes and attaching them to a manifest. Collection uses the same writer lock as promotion and lease renewal, so a successful active release cannot become a dangling reference through that race. Collection quarantines files before it commits, so recovery can tell an interrupted transaction from a completed deletion.
 
-This is a local filesystem/SQLite registry. It verifies byte identity and release metadata; it does not authenticate tenants or establish that a model's training data is truthful. The application owns the registry directory and its database.
+This is a local filesystem/SQLite registry. It verifies byte identity and release metadata, but it does not authenticate tenants or prove that a model's training data is truthful. The application owns the registry directory and its database.
 
-## Try the lifecycle
+## Run the demo, evaluation and tests
 
-Python 3.11 or later is enough; there are no runtime dependencies.
+Model Ledger needs Python 3.11 or later and has no runtime dependencies.
 
 ```bash
 python -m pip install -e .
@@ -53,9 +53,9 @@ python -m model_ledger evaluate --output artifacts/evaluation.json
 PYTHONPATH=src python -m unittest discover -s checks -v
 ```
 
-The CLI creates temporary registries, performs the operations, and exports JSON. The [recorded evaluation](release_records/evaluation.json) contains eight local integrity/lifecycle checks and a four-promoter race with one winner. The 17-test suite also exits subprocesses at publication and collection boundaries, checks quarantine restoration, and races promotion against collection. Its weight fixtures are ordinary bytes, not trained checkpoints.
+The CLI runs the operations in temporary registries and exports JSON. The [recorded evaluation](release_records/evaluation.json) contains eight local integrity/lifecycle checks and a four-promoter race with one winner. The 17-test suite also exits subprocesses at publication and collection boundaries, checks quarantine restoration, and races promotion against collection. Its weight fixtures are ordinary bytes rather than trained checkpoints.
 
-Promotion rehashes all reachable lineage bytes while holding the writer lock. That cost is deliberate and limits concurrency for large artifacts. Uploads are capped at 256 MiB, and lineage traversal has a 10,000-manifest bound. File fsync and SQLite FULL synchronization are used; process-exit experiments do not establish behavior under every power or storage failure.
+Promotion rehashes all reachable lineage bytes while holding the writer lock. That cost is by design, and it limits concurrency for large artifacts. Uploads are capped at 256 MiB, and lineage traversal has a 10,000-manifest bound. The registry uses file fsync and SQLite FULL synchronization, but the process-exit experiments do not show how it behaves under every power or storage failure.
 
 ## Find the relevant code
 
@@ -68,4 +68,4 @@ Promotion rehashes all reachable lineage bytes while holding the writer lock. Th
 | [Registry transactions](decisions/registry-transactions.md) | Invariants and failure boundaries |
 | [Promotion runs](decisions/promotion-runs.md) | Workloads, measurements and their limits |
 
-[Artifact paths](decisions/artifact-paths.md) maps the components. For a full local build check, use `python tools/check_registry.py --require-lint --wheel`; [sharing the ledger](decisions/sharing-ledger.md) explains the release files to retain.
+[Artifact paths](decisions/artifact-paths.md) maps the components. For a full local build check, run `python tools/check_registry.py --require-lint --wheel`. [Sharing the ledger](decisions/sharing-ledger.md) explains which release files to keep.
